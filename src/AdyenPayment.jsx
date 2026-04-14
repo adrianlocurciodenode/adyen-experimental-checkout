@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
-import { AdyenCheckout, Card } from "@adyen/adyen-web";
+import { AdyenCheckout, Card, Dropin } from "@adyen/adyen-web";
 
 import "./App.css";
 
 import Modal from "react-modal";
 import { useParams, useSearchParams } from "react-router-dom";
+import { check } from "prettier/standalone.js";
 
 export default function SetupIntent() {
   // const [handlerData, setHandlerData] = useState(null);
 
   const [authCookie, setAuthCookie] = useState(null);
+  const [savePaymentMethod, setSavePaymentMethod] = useState(false);
   const [authCookieReady, setAuthCookieReady] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(true);
@@ -28,7 +30,7 @@ export default function SetupIntent() {
 
       try {
         const response = await fetch(
-          `${import.meta.env.VITE_BACKEND_BASE_URL}/api/payment-method?currency=eur`,
+          `${import.meta.env.VITE_BACKEND_BASE_URL}/api/payment-method`,
           {
             method: "PUT",
             headers: {
@@ -37,6 +39,8 @@ export default function SetupIntent() {
               "x-auth-token": authCookie,
             },
             body: JSON.stringify({
+              attachPaymentMethod: savePaymentMethod,
+              currency: "eur",
               priceHandlerId: import.meta.env.VITE_PRICE_ID,
             }),
           },
@@ -61,27 +65,50 @@ export default function SetupIntent() {
           locale: "en",
           onSubmit: async (state, component, actions) => {
             try {
-              // Make a POST /payments request from your server.
-              const result = await fetch(
-                `${import.meta.env.VITE_BACKEND_BASE_URL}/api/subscription?currency=${restHandlerData.amount.currency}`,
-                {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    // Fill cookie bellow.
-                    "x-auth-token": authCookie,
-                  },
-                  body: JSON.stringify({
-                    priceId: import.meta.env.VITE_PRICE_ID,
-                    currency: restHandlerData.amount.currency,
-                    handlerData: {
-                      countryCode: restHandlerData.countryCode,
-                      amount: restHandlerData.amount,
-                      state: state.data,
+              let result;
+
+              if (savePaymentMethod) {
+                result = await fetch(
+                  `${import.meta.env.VITE_BACKEND_BASE_URL}/api/adyen/save-payment-method`,
+                  {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      // Fill cookie bellow.
+                      "x-auth-token": authCookie,
                     },
-                  }),
-                },
-              );
+                    body: JSON.stringify({
+                      currency: restHandlerData.amount.currency.toLowerCase(),
+                      handlerData: {
+                        state: state.data,
+                      },
+                    }),
+                  },
+                );
+              } else {
+                result = await fetch(
+                  `${import.meta.env.VITE_BACKEND_BASE_URL}/api/subscription?currency=${restHandlerData.amount.currency}`,
+                  {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      // Fill cookie bellow.
+                      "x-auth-token": authCookie,
+                    },
+                    body: JSON.stringify({
+                      priceId: import.meta.env.VITE_PRICE_ID,
+                      currency: restHandlerData.amount.currency,
+                      handlerData: {
+                        countryCode: restHandlerData.countryCode,
+                        amount: restHandlerData.amount,
+                        state: state.data,
+                      },
+                    }),
+                  },
+                );
+              }
+
+              // Make a POST /payments request from your server.
 
               const response = (await result.json()).handlerData;
 
@@ -122,7 +149,9 @@ export default function SetupIntent() {
                     // Fill cookie bellow.
                     "x-auth-token": authCookie,
                   },
-                  body: JSON.stringify(state),
+                  body: JSON.stringify({
+                    handlerData: state,
+                  }),
                 },
               );
 
@@ -161,11 +190,14 @@ export default function SetupIntent() {
         };
 
         console.log("data.handlerData: ", data.handlerData);
+
+        console.log("configuration: ", configuration);
+
         const checkout = await AdyenCheckout(configuration);
 
-        const card = new Card(checkout).mount("#component-container");
-
-        // setHandlerData(data.handlerData);
+        const dropin = new Dropin(checkout, {
+          paymentMethodComponents: [Card],
+        }).mount("#component-container");
       } catch (error) {
         alert(
           `Fatal error while fetching client secret\n\nError message: ${error.message}`,
@@ -199,8 +231,10 @@ export default function SetupIntent() {
               "x-auth-token": authCookie,
             },
             body: JSON.stringify({
-              details: {
-                redirectResult,
+              handlerData: {
+                details: {
+                  redirectResult,
+                },
               },
             }),
           },
@@ -267,6 +301,29 @@ export default function SetupIntent() {
                   color: "black",
                 }}
               />
+              <div
+                style={{
+                  display: "flex",
+                  marginTop: "30px",
+                }}
+              >
+                <label htmlFor="">Save recurring payment method ?</label>
+                <input
+                  type="checkbox"
+                  value={savePaymentMethod}
+                  onChange={(ev) => setSavePaymentMethod(ev.target.value)}
+                  style={{
+                    borderRadius: "10px",
+                    boxSizing: "border-box",
+                    background: "#ebebeb",
+                    display: "inline-block",
+                    outline: "none",
+                    border: "none",
+                    padding: "10px 30px",
+                    color: "black",
+                  }}
+                />
+              </div>
             </div>
             <div style={{ marginTop: 30 }}>
               <button type="submit"> Save</button>
