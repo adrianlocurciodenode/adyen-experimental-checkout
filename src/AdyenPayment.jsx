@@ -30,7 +30,7 @@ export default function SetupIntent() {
 
       try {
         const response = await fetch(
-          `${import.meta.env.VITE_BACKEND_BASE_URL}/api/payment-method`,
+          '/api/payment-method',
           {
             method: "PUT",
             headers: {
@@ -69,7 +69,7 @@ export default function SetupIntent() {
 
               if (savePaymentMethod) {
                 result = await fetch(
-                  `${import.meta.env.VITE_BACKEND_BASE_URL}/api/adyen/save-payment-method`,
+                  '/api/adyen/save-payment-method',
                   {
                     method: "POST",
                     headers: {
@@ -87,7 +87,7 @@ export default function SetupIntent() {
                 );
               } else {
                 result = await fetch(
-                  `${import.meta.env.VITE_BACKEND_BASE_URL}/api/subscription?currency=${restHandlerData.amount.currency}`,
+                  `/api/subscription?currency=${restHandlerData.amount.currency}`,
                   {
                     method: "POST",
                     headers: {
@@ -141,7 +141,7 @@ export default function SetupIntent() {
               // Make a POST /payments/details request from your server.
               //
               const response = await fetch(
-                `${import.meta.env.VITE_BACKEND_BASE_URL}/api/adyen/handle-redirect-result`,
+                '/api/adyen/handle-redirect-result',
                 {
                   method: "POST",
                   headers: {
@@ -222,7 +222,7 @@ export default function SetupIntent() {
         console.log("HAS REDIRECT RESULT: ", redirectResult);
 
         const result = await fetch(
-          `${import.meta.env.VITE_BACKEND_BASE_URL}/api/adyen/handle-redirect-result`,
+          '/api/adyen/handle-redirect-result',
           {
             method: "POST",
             headers: {
