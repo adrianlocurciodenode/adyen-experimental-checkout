@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { AdyenCheckout, Card, Dropin } from "@adyen/adyen-web";
 
+import currencies from "./currencies.js";
+
 import "./App.css";
 
 import Modal from "react-modal";
@@ -13,6 +15,9 @@ export default function SetupIntent() {
   const [authCookie, setAuthCookie] = useState(null);
   const [savePaymentMethod, setSavePaymentMethod] = useState(false);
   const [authCookieReady, setAuthCookieReady] = useState(false);
+  const [priceId, setPriceId] = useState(1);
+
+  const [currency, setCurrency] = useState("eur");
 
   const [modalOpen, setModalOpen] = useState(true);
 
@@ -26,25 +31,20 @@ export default function SetupIntent() {
     }
 
     const fetchPaymentMethods = async () => {
-      console.log("import.meta.env: ", import.meta.env);
-
       try {
-        const response = await fetch(
-          '/api/payment-method',
-          {
-            method: "PUT",
-            headers: {
-              "Content-Type": "application/json",
-              // Fill cookie bellow.
-              "x-auth-token": authCookie,
-            },
-            body: JSON.stringify({
-              attachPaymentMethod: savePaymentMethod,
-              currency: "eur",
-              priceHandlerId: import.meta.env.VITE_PRICE_ID,
-            }),
+        const response = await fetch("/api/payment-method", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            // Fill cookie bellow.
+            "x-auth-token": authCookie,
           },
-        );
+          body: JSON.stringify({
+            attachPaymentMethod: savePaymentMethod,
+            currency,
+            priceHandlerId: priceId,
+          }),
+        });
 
         if (response.status !== 200) {
           const data = await response.json();
@@ -54,6 +54,11 @@ export default function SetupIntent() {
         }
 
         const data = await response.json();
+
+        if (!data.handlerData) {
+          alert("price changed");
+          return;
+        }
 
         const { paymentMethodsResponse, ...restHandlerData } = data.handlerData;
 
@@ -68,23 +73,20 @@ export default function SetupIntent() {
               let result;
 
               if (savePaymentMethod) {
-                result = await fetch(
-                  '/api/adyen/save-payment-method',
-                  {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      // Fill cookie bellow.
-                      "x-auth-token": authCookie,
-                    },
-                    body: JSON.stringify({
-                      currency: restHandlerData.amount.currency.toLowerCase(),
-                      handlerData: {
-                        state: state.data,
-                      },
-                    }),
+                result = await fetch("/api/adyen/save-payment-method", {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    // Fill cookie bellow.
+                    "x-auth-token": authCookie,
                   },
-                );
+                  body: JSON.stringify({
+                    currency: restHandlerData.amount.currency.toLowerCase(),
+                    handlerData: {
+                      state: state.data,
+                    },
+                  }),
+                });
               } else {
                 result = await fetch(
                   `/api/subscription?currency=${restHandlerData.amount.currency}`,
@@ -96,7 +98,7 @@ export default function SetupIntent() {
                       "x-auth-token": authCookie,
                     },
                     body: JSON.stringify({
-                      priceId: import.meta.env.VITE_PRICE_ID,
+                      priceId: priceId,
                       currency: restHandlerData.amount.currency,
                       handlerData: {
                         countryCode: restHandlerData.countryCode,
@@ -141,7 +143,7 @@ export default function SetupIntent() {
               // Make a POST /payments/details request from your server.
               //
               const response = await fetch(
-                '/api/adyen/handle-redirect-result',
+                "/api/adyen/handle-redirect-result",
                 {
                   method: "POST",
                   headers: {
@@ -197,6 +199,13 @@ export default function SetupIntent() {
 
         const dropin = new Dropin(checkout, {
           paymentMethodComponents: [Card],
+          paymentMethodsConfiguration: {
+            card: {
+              hasHolderName: true,
+              holderNameRequired: true,
+              challengeWindowSize: "05",
+            },
+          },
         }).mount("#component-container");
       } catch (error) {
         alert(
@@ -221,24 +230,21 @@ export default function SetupIntent() {
       if (redirectResult) {
         console.log("HAS REDIRECT RESULT: ", redirectResult);
 
-        const result = await fetch(
-          '/api/adyen/handle-redirect-result',
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              // Fill cookie bellow.
-              "x-auth-token": authCookie,
-            },
-            body: JSON.stringify({
-              handlerData: {
-                details: {
-                  redirectResult,
-                },
-              },
-            }),
+        const result = await fetch("/api/adyen/handle-redirect-result", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            // Fill cookie bellow.
+            "x-auth-token": authCookie,
           },
-        );
+          body: JSON.stringify({
+            handlerData: {
+              details: {
+                redirectResult,
+              },
+            },
+          }),
+        });
 
         const data = await result.json();
 
@@ -287,20 +293,64 @@ export default function SetupIntent() {
             }}
           >
             <div>
-              <input
-                onChange={(ev) => setAuthCookie(ev.target.value)}
-                style={{
-                  borderRadius: "10px",
-                  boxSizing: "border-box",
-                  background: "#ebebeb",
-                  display: "inline-block",
-                  width: "100%",
-                  outline: "none",
-                  border: "none",
-                  padding: "10px 30px",
-                  color: "black",
-                }}
-              />
+              <div>
+                <input
+                  onChange={(ev) => setAuthCookie(ev.target.value)}
+                  style={{
+                    borderRadius: "10px",
+                    boxSizing: "border-box",
+                    background: "#ebebeb",
+                    display: "inline-block",
+                    width: "100%",
+                    outline: "none",
+                    border: "none",
+                    padding: "10px 30px",
+                    color: "black",
+                  }}
+                />
+              </div>
+
+              <div>
+                <input
+                  onChange={(ev) => setPriceId(ev.target.value)}
+                  placeholder="Price id"
+                  style={{
+                    borderRadius: "10px",
+                    boxSizing: "border-box",
+                    background: "#ebebeb",
+                    display: "inline-block",
+                    width: "100%",
+                    outline: "none",
+                    border: "none",
+                    padding: "10px 30px",
+                    color: "black",
+                    marginTop: "30px",
+                  }}
+                />
+              </div>
+              <div>
+                <select
+                  onChange={(ev) => setCurrency(ev.target.value)}
+                  placeholder="Currency id"
+                  value={currency}
+                  style={{
+                    borderRadius: "10px",
+                    boxSizing: "border-box",
+                    background: "#ebebeb",
+                    display: "inline-block",
+                    width: "100%",
+                    outline: "none",
+                    border: "none",
+                    padding: "10px 30px",
+                    color: "black",
+                    marginTop: "30px",
+                  }}
+                >
+                  {currencies.map((currency) => (
+                    <option value={currency.value}>{currency.label}</option>
+                  ))}
+                </select>
+              </div>
               <div
                 style={{
                   display: "flex",
@@ -311,7 +361,7 @@ export default function SetupIntent() {
                 <input
                   type="checkbox"
                   value={savePaymentMethod}
-                  onChange={(ev) => setSavePaymentMethod(ev.target.value)}
+                  onChange={(ev) => setSavePaymentMethod(ev.target.checked)}
                   style={{
                     borderRadius: "10px",
                     boxSizing: "border-box",
